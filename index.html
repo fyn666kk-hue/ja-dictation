@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>日语听写</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="日语听写">
+<meta name="theme-color" content="#c8102e">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans+JP:wght@400;500&family=Zen+Kaku+Gothic+New:wght@700&display=swap">
+<style>
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #1b1f27; --muted: #667085; --line: #e2e5eb;
+  --accent: #c8102e; --accent-soft: #fbe9ec;
+  --font-zh: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-ja: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --font-display: "Zen Kaku Gothic New", "Noto Sans SC", system-ui, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #12141a; --surface: #1b1e26; --fg: #e9ebf0; --muted: #98a0ae; --line: #2b2f3a;
+  --accent: #ff4d63; --accent-soft: #3a1b22; color-scheme: dark; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-zh); font-size: 15px; line-height: 1.6; }
+[hidden] { display: none !important; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 24px max(16px, env(safe-area-inset-right)) 40px max(16px, env(safe-area-inset-left));
+  display: flex; flex-direction: column; gap: 16px; }
+header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-family: var(--font-display); font-size: 26px; margin: 0; letter-spacing: .02em; }
+h1 .dot { color: var(--accent); margin: 0 .2em; }
+h2 { font-size: 15px; margin: 0; }
+.sub { color: var(--muted); font-size: 13px; margin: 2px 0 0; }
+.small { font-size: 12px; color: var(--muted); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row.between { justify-content: space-between; }
+.btn { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--fg); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, textarea:focus-visible, input:focus-visible, label.btn:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+input[type=text], input[type=password], textarea { font: inherit; width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--bg); color: var(--fg); }
+textarea { min-height: 72px; resize: vertical; }
+
+.control { flex-direction: row; align-items: center; gap: 18px; flex-wrap: wrap; }
+#micBtn { width: 72px; height: 72px; border-radius: 50%; border: none; cursor: pointer; flex: none;
+  background: var(--accent); color: #fff; display: grid; place-items: center; transition: transform .15s, box-shadow .2s; }
+#micBtn:hover { transform: scale(1.04); }
+#micBtn:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+#micBtn.live { box-shadow: 0 0 0 8px var(--accent-soft); animation: pulse 1.6s ease-in-out infinite; }
+#micBtn:disabled { opacity: .45; cursor: not-allowed; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 14px var(--accent-soft); } }
+@media (prefers-reduced-motion: reduce) { #micBtn.live { animation: none; } }
+.status { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#stateText { font-weight: 700; font-size: 16px; }
+#hintText { color: var(--muted); font-size: 13px; }
+
+#log { display: flex; flex-direction: column; max-height: 55vh; overflow-y: auto; }
+.empty { color: var(--muted); text-align: center; padding: 24px 0; font-size: 14px; }
+.line { display: grid; grid-template-columns: 4.6em 1fr; gap: 2px 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.line:last-child { border-bottom: none; }
+.ts { font-size: 12px; color: var(--muted); padding-top: 4px; font-variant-numeric: tabular-nums; }
+.ja { font-family: var(--font-ja); font-size: 17px; overflow-wrap: anywhere; min-width: 0; }
+.zh { grid-column: 2; color: var(--muted); overflow-wrap: anywhere; min-width: 0; }
+.zh.err { color: var(--accent); font-size: 13px; }
+.line.live .ja { opacity: .55; }
+.line.live .ts { color: var(--accent); }
+
+.day { font-family: var(--font-display); font-size: 16px; margin: 10px 0 4px; padding-bottom: 4px; border-bottom: 2px solid var(--accent); }
+.day:first-child { margin-top: 0; }
+details.sess { border-bottom: 1px solid var(--line); }
+details.sess > summary { cursor: pointer; padding: 10px 2px; display: flex; gap: 10px; align-items: baseline; list-style: none; min-width: 0; }
+details.sess > summary::-webkit-details-marker { display: none; }
+details.sess > summary::before { content: "▸"; color: var(--muted); }
+details.sess[open] > summary::before { content: "▾"; }
+.sess-time { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sess-prev { color: var(--muted); font-family: var(--font-ja); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
+.sess-body { padding: 0 2px 12px 22px; display: flex; flex-direction: column; gap: 8px; }
+.sess-body .line { padding: 6px 0; }
+.sess-live { color: var(--accent); font-size: 12px; white-space: nowrap; }
+
+#jpOut { font-family: var(--font-ja); font-size: 22px; line-height: 2.3; overflow-wrap: anywhere; min-height: 2.3em; }
+#jpOut.placeholder { color: var(--muted); font-size: 14px; line-height: 1.6; font-family: var(--font-zh); }
+#jpOut.err { color: var(--accent); font-size: 14px; line-height: 1.6; font-family: var(--font-zh); }
+#jpOut p { margin: 0; }
+rt { font-size: .5em; color: var(--accent); }
+#jpOut.no-rt rt { visibility: hidden; }
+details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+.settings-body { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>日本語<span class="dot">·</span>听写</h1>
+      <p class="sub">独立版：不需要 Claude，用 Chrome / Edge / Safari 打开就能用。</p>
+    </div>
+    <label class="btn" for="trToggle"><input type="checkbox" id="trToggle"> 同时翻译成中文</label>
+  </header>
+
+  <section class="card control" aria-live="polite">
+    <button id="micBtn" type="button" aria-label="开始听日语">
+      <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><path d="M12 17v4M8 21h8"></path>
+      </svg>
+    </button>
+    <div class="status">
+      <div id="stateText">点击麦克风开始听写</div>
+      <div id="hintText">边说边出字，文字显示在下方</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="row between">
+      <h2>听写结果</h2>
+      <div class="row">
+        <button class="btn" id="copyBtn" type="button">复制全部</button>
+        <button class="btn" id="clearBtn" type="button">清空</button>
+      </div>
+    </div>
+    <div id="log" aria-live="polite"><div class="empty">还没有内容</div></div>
+  </section>
+
+  <section class="card">
+    <div class="row between">
+      <h2>对话记录</h2>
+      <div class="row">
+        <span class="small">保存在本浏览器里</span>
+        <button class="btn" id="exportAll" type="button">导出全部 .txt</button>
+      </div>
+    </div>
+    <div id="hist"></div>
+  </section>
+
+  <section class="card">
+    <div class="row between">
+      <h2>中文 → 日语（带读音）</h2>
+      <label class="btn" for="rtToggle"><input type="checkbox" id="rtToggle" checked> 显示读音</label>
+    </div>
+    <textarea id="zhInput" aria-label="输入中文" placeholder="输入要翻译的中文，例如：下次会议定在下周三下午两点。"></textarea>
+    <div class="row between">
+      <span class="small">按 Enter 翻译，Shift + Enter 换行</span>
+      <button class="btn primary" id="zhBtn" type="button">翻译成日语</button>
+    </div>
+    <div id="jpOut" class="placeholder">译文会显示在这里，每个汉字上方标平假名读音。</div>
+    <div class="row">
+      <button class="btn" id="copyJp" type="button">复制日语</button>
+      <button class="btn" id="copyJpKana" type="button">复制（带读音括号）</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <details class="settings">
+      <summary>翻译设置（可选）</summary>
+      <div class="settings-body">
+        <span class="small">默认用 MyMemory 免费翻译（不用注册，每天有字数上限，质量一般）。填入 Google Cloud Translation 的 API 密钥后会改用 Google 翻译，质量更好。密钥只保存在这个浏览器里。</span>
+        <input type="password" id="gKey" placeholder="Google Cloud Translation API 密钥（可留空）" autocomplete="off">
+        <div class="row"><button class="btn" id="saveKey" type="button">保存</button><span class="small" id="keyState"></span></div>
+      </div>
+    </details>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, "0");
+  const WD = "日一二三四五六";
+  const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 星期${WD[d.getDay()]}`; };
+  const hm = (ms) => { const d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+  const hms = (ms) => hm(ms) + ":" + pad(new Date(ms).getSeconds());
+  const ls = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
+  };
+  function flash(btn, msg) { const o = btn.dataset.label || btn.textContent; btn.dataset.label = o; btn.textContent = msg; setTimeout(() => btn.textContent = o, 1500); }
+  async function copy(btn, text) {
+    if (!text) return flash(btn, "还没有内容");
+    try { await navigator.clipboard.writeText(text); flash(btn, "已复制"); }
+    catch { const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); try { document.execCommand("copy"); flash(btn, "已复制"); } catch { flash(btn, "复制失败"); } t.remove(); }
+  }
+
+  /* ---------------- translation (no Claude) ---------------- */
+  let gKey = ls.get("ja-gkey", "");
+  $("gKey").value = gKey; $("keyState").textContent = gKey ? "正在使用 Google 翻译" : "正在使用 MyMemory 免费翻译";
+  $("saveKey").addEventListener("click", () => { gKey = $("gKey").value.trim(); ls.set("ja-gkey", gKey); $("keyState").textContent = gKey ? "已保存，改用 Google 翻译" : "已清空，改用 MyMemory 免费翻译"; });
+
+  function chunks(text, max) {
+    const parts = text.match(/[^。！？!?\n]+[。！？!?\n]*/g) || [text];
+    const out = []; let cur = "";
+    for (const p of parts) { if ((cur + p).length > max && cur) { out.push(cur); cur = ""; } cur += p; }
+    if (cur) out.push(cur); return out;
+  }
+  async function translateText(text, from, to) {
+    if (gKey) {
+      const r = await fetch("https://translation.googleapis.com/language/translate/v2?key=" + encodeURIComponent(gKey), {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ q: text, source: from, target: to, format: "text" }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error((j.error && j.error.message) || "Google 翻译出错（" + r.status + "）");
+      return j.data.translations[0].translatedText;
+    }
+    const pair = { ja: "ja", "zh-CN": "zh-CN" };
+    const res = [];
+    for (const c of chunks(text, 450)) {
+      const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(c)}&langpair=${pair[from]}|${pair[to]}`);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.responseData || j.responseStatus >= 400) throw new Error(j.responseDetails || "免费翻译暂时不可用（可能超出今日额度）");
+      res.push(j.responseData.translatedText);
+    }
+    return res.join("");
+  }
+
+  /* ---------------- history (localStorage) ---------------- */
+  const HKEY = "ja-sessions-v1";
+  let sessions = ls.get(HKEY, []), cur = null;
+  const openIds = new Set();
+  let saveT = null;
+  function save() { clearTimeout(saveT); saveT = setTimeout(() => { if (!ls.set(HKEY, sessions)) $("hist").prepend(Object.assign(document.createElement("div"), { className: "small", textContent: "浏览器存储已满，请导出后删除一些旧记录" })); }, 500); }
+  function recordLine(l) {
+    if (!cur) { const now = Date.now(); cur = { id: now.toString(36), startedAt: now, endedAt: now, lines: [] }; sessions.unshift(cur); }
+    l.rec = { t: Date.now(), ja: l.ja, zh: "" }; l.sess = cur; cur.lines.push(l.rec); cur.endedAt = Date.now();
+    save(); renderHistory();
+  }
+  function recordZh(l) { if (l.rec && sessions.includes(l.sess)) { l.rec.zh = l.zh; save(); renderHistory(); } }
+  function endSession() { cur = null; renderHistory(); }
+  const sessText = (s) => `${dayKey(s.startedAt)} ${hm(s.startedAt)}–${hm(s.endedAt)}\n` + s.lines.map((x) => `[${hms(x.t)}] ${x.ja}` + (x.zh ? `\n  ${x.zh}` : "")).join("\n");
+
+  function makeLine(ts, ja, zh) {
+    const el = document.createElement("div"); el.className = "line";
+    const t = document.createElement("div"); t.className = "ts"; t.textContent = ts;
+    const j = document.createElement("div"); j.className = "ja"; j.textContent = ja;
+    el.append(t, j);
+    if (zh) { const z = document.createElement("div"); z.className = "zh"; z.textContent = zh; el.append(z); }
+    return el;
+  }
+  function renderHistory() {
+    const box = $("hist"); box.textContent = "";
+    if (!sessions.length) { box.append(Object.assign(document.createElement("div"), { className: "empty", textContent: "还没有记录。听写一段后会按日期出现在这里。" })); return; }
+    let lastDay = "";
+    for (const s of sessions) {
+      const day = dayKey(s.startedAt);
+      if (day !== lastDay) { box.append(Object.assign(document.createElement("div"), { className: "day", textContent: day })); lastDay = day; }
+      const det = document.createElement("details"); det.className = "sess"; det.open = openIds.has(s.id);
+      det.addEventListener("toggle", () => { det.open ? openIds.add(s.id) : openIds.delete(s.id); });
+      const sum = document.createElement("summary");
+      sum.append(
+        Object.assign(document.createElement("span"), { className: "sess-time", textContent: `${hm(s.startedAt)}–${hm(s.endedAt)}` }),
+        Object.assign(document.createElement("span"), { className: "sess-prev", textContent: (s.lines[0] && s.lines[0].ja) || "" }),
+        Object.assign(document.createElement("span"), { className: s === cur ? "sess-live" : "small", textContent: s === cur ? "● 记录中" : `${s.lines.length} 句` }));
+      det.append(sum);
+      const body = document.createElement("div"); body.className = "sess-body";
+      for (const x of s.lines) body.append(makeLine(hms(x.t), x.ja, x.zh));
+      const acts = document.createElement("div"); acts.className = "row";
+      const cp = Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: "复制这段" });
+      cp.addEventListener("click", () => copy(cp, sessText(s)));
+      const del = Object.assign(document.createElement("button"), { type: "button", className: "btn", textContent: "删除" });
+      del.style.color = "var(--accent)";
+      del.addEventListener("click", () => {
+        if (del.dataset.armed !== "1") { del.dataset.armed = "1"; del.textContent = "再点一次确认删除"; setTimeout(() => { del.dataset.armed = ""; del.textContent = "删除"; }, 3000); return; }
+        if (s === cur) cur = null;
+        sessions = sessions.filter((x) => x !== s); ls.set(HKEY, sessions); renderHistory();
+      });
+      acts.append(cp, del); body.append(acts); det.append(body); box.append(det);
+    }
+  }
+  $("exportAll").addEventListener("click", (e) => {
+    if (!sessions.length) return flash(e.currentTarget, "还没有记录");
+    const blob = new Blob([sessions.slice().reverse().map(sessText).join("\n\n")], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    const d = new Date(); a.download = `日语对话记录_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}.txt`;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  renderHistory();
+
+  /* ---------------- dictation (browser speech recognition) ---------------- */
+  const log = $("log"), micBtn = $("micBtn"), stateText = $("stateText"), hintText = $("hintText");
+  let lines = [], hasLines = false;
+  const liveEl = document.createElement("div"); liveEl.className = "line live";
+  const liveJa = document.createElement("div"); liveJa.className = "ja";
+  liveEl.append(Object.assign(document.createElement("div"), { className: "ts", textContent: "●" }), liveJa);
+
+  function addLine(text) {
+    text = text.trim(); if (!text) return;
+    if (!hasLines) { log.textContent = ""; hasLines = true; }
+    const l = { ts: hms(Date.now()), ja: text, zh: "" };
+    l.el = makeLine(l.ts, l.ja); lines.push(l); recordLine(l);
+    log.insertBefore(l.el, liveEl.isConnected ? liveEl : null);
+    log.scrollTop = log.scrollHeight;
+    if ($("trToggle").checked) translateLine(l);
+  }
+  async function translateLine(l) {
+    const z = Object.assign(document.createElement("div"), { className: "zh", textContent: "翻译中…" }); l.el.append(z);
+    try { l.zh = (await translateText(l.ja, "ja", "zh-CN")).trim(); z.textContent = l.zh; recordZh(l); }
+    catch (e) { z.className = "zh err"; z.textContent = "翻译失败：" + e.message; }
+  }
+  function showLive(t) {
+    t = t.trim();
+    if (t) { if (!hasLines) { log.textContent = ""; hasLines = true; } liveJa.textContent = t; if (!liveEl.isConnected) log.append(liveEl); log.scrollTop = log.scrollHeight; }
+    else liveEl.remove();
+  }
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, want = false, running = false;
+  function setUI() {
+    micBtn.classList.toggle("live", want);
+    micBtn.setAttribute("aria-label", want ? "停止" : "开始听日语");
+    if (want) stateText.textContent = "正在听… 再点一次停止";
+  }
+  if (!SR) {
+    micBtn.disabled = true;
+    stateText.textContent = "这个浏览器不支持语音识别";
+    hintText.textContent = "请用 Chrome、Edge（电脑或安卓）或 iPhone 上的 Safari 打开";
+  } else {
+    rec = new SR();
+    rec.lang = "ja-JP"; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
+    rec.onstart = () => { running = true; setUI(); };
+    rec.onresult = (e) => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) { liveEl.remove(); addLine(r[0].transcript); } else interim += r[0].transcript;
+      }
+      showLive(interim);
+    };
+    rec.onerror = (e) => {
+      if (e.error === "no-speech" || e.error === "aborted") return;
+      const msg = { "not-allowed": "没有麦克风权限，请在浏览器地址栏左侧允许麦克风", "service-not-allowed": "浏览器不允许语音识别（请用 https 地址或 Chrome 打开）",
+        "audio-capture": "找不到麦克风", network: "语音识别需要联网，请检查网络" }[e.error] || "语音识别出错：" + e.error;
+      if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") want = false;
+      stateText.textContent = msg;
+    };
+    rec.onend = () => {
+      running = false; liveEl.remove();
+      if (want) { try { rec.start(); return; } catch {} }   // browsers stop after a pause; keep listening
+      want = false; endSession(); micBtn.classList.remove("live");
+      if (!/权限|不允许|找不到|出错|联网/.test(stateText.textContent)) stateText.textContent = "已停止，点击继续";
+    };
+    micBtn.addEventListener("click", () => {
+      if (want) { want = false; rec.stop(); return; }
+      want = true; setUI(); stateText.textContent = "正在打开麦克风…";
+      try { if (!running) rec.start(); } catch {}
+    });
+  }
+
+  $("copyBtn").addEventListener("click", (e) => copy(e.currentTarget, lines.map((l) => `[${l.ts}] ${l.ja}` + (l.zh ? `\n${l.zh}` : "")).join("\n")));
+  $("clearBtn").addEventListener("click", () => { endSession(); lines = []; hasLines = false; liveEl.remove(); log.textContent = ""; log.append(Object.assign(document.createElement("div"), { className: "empty", textContent: "已清空" })); });
+
+  /* ---------------- 中文 → 日语 with furigana (kuromoji, runs in the browser) ---------------- */
+  const KANJI = /[㐀-鿿豈-﫿々〆ヶ]/;
+  const k2h = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  let tokenizerP = null;
+  function getTokenizer() {
+    if (!tokenizerP) tokenizerP = new Promise((res, rej) => {
+      if (!window.kuromoji) return rej(new Error("读音词典没有加载（需要联网）"));
+      kuromoji.builder({ dicPath: "https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/" }).build((err, t) => err ? rej(err) : res(t));
+    }).catch((e) => { tokenizerP = null; throw e; });
+    return tokenizerP;
+  }
+  function segs(surface, reading) {
+    if (!KANJI.test(surface) || !reading || reading === "*") return [[surface, null]];
+    let r = k2h(reading), s = surface, pre = "", suf = "";
+    while (s && r && s[0] === r[0] && !KANJI.test(s[0])) { pre += s[0]; s = s.slice(1); r = r.slice(1); }
+    while (s && r && s.slice(-1) === r.slice(-1) && !KANJI.test(s.slice(-1))) { suf = s.slice(-1) + suf; s = s.slice(0, -1); r = r.slice(0, -1); }
+    const out = []; if (pre) out.push([pre, null]); if (s) out.push([s, r || null]); if (suf) out.push([suf, null]); return out;
+  }
+  let jpSegs = [];  // [[text, reading|null], ...] with "\n" entries for paragraphs
+  function renderJp() {
+    const out = $("jpOut"); out.textContent = ""; out.className = $("rtToggle").checked ? "" : "no-rt";
+    let p = document.createElement("p"); out.append(p);
+    for (const [t, r] of jpSegs) {
+      if (t === "\n") { p = document.createElement("p"); out.append(p); continue; }
+      if (r) { const rb = document.createElement("ruby"); rb.append(t); const rt = document.createElement("rt"); rt.textContent = r; rb.append(rt); p.append(rb); }
+      else p.append(t);
+    }
+  }
+  $("rtToggle").addEventListener("change", () => $("jpOut").classList.toggle("no-rt", !$("rtToggle").checked));
+  let busy = false;
+  async function zhToJa() {
+    const src = $("zhInput").value.trim(); if (!src || busy) return;
+    busy = true; $("zhBtn").disabled = true;
+    const out = $("jpOut"); out.className = "placeholder"; out.textContent = "翻译中…";
+    getTokenizer().catch(() => {});  // start loading the dictionary in parallel
+    try {
+      const ja = await translateText(src, "zh-CN", "ja");
+      out.textContent = "正在标注读音…（第一次需要下载约 12 MB 词典）";
+      let tok = null; try { tok = await getTokenizer(); } catch {}
+      jpSegs = [];
+      ja.split(/\n+/).forEach((para, i) => {
+        if (i) jpSegs.push(["\n", null]);
+        if (tok) for (const t of tok.tokenize(para)) jpSegs.push(...segs(t.surface_form, t.reading));
+        else jpSegs.push([para, null]);
+      });
+      renderJp();
+      if (!tok) out.prepend(Object.assign(document.createElement("div"), { className: "small", textContent: "读音词典加载失败，暂时只显示译文。请检查网络后再试。" }));
+    } catch (e) { out.className = "err"; out.textContent = "翻译失败：" + e.message; jpSegs = []; }
+    busy = false; $("zhBtn").disabled = false;
+  }
+  $("zhBtn").addEventListener("click", zhToJa);
+  $("zhInput").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); zhToJa(); } });
+  const plainJp = () => jpSegs.map(([t]) => t).join("");
+  const kanaJp = () => jpSegs.map(([t, r]) => r ? `${t}（${r}）` : t).join("");
+  $("copyJp").addEventListener("click", (e) => copy(e.currentTarget, plainJp()));
+  $("copyJpKana").addEventListener("click", (e) => copy(e.currentTarget, kanaJp()));
+})();
+</script>
+</body>
+</html>
