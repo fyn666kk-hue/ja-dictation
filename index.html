@@ -164,7 +164,6 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
   </section>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -195,9 +194,15 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
     for (const p of parts) { if ((cur + p).length > max && cur) { out.push(cur); cur = ""; } cur += p; }
     if (cur) out.push(cur); return out;
   }
+  async function fetchT(url, opts, ms) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms || 15000);
+    try { return await fetch(url, { ...(opts || {}), signal: ctl.signal }); }
+    catch (e) { throw new Error(e.name === "AbortError" ? "翻译服务没有响应（超时），请检查网络后再试" : "连不上翻译服务，请检查网络"); }
+    finally { clearTimeout(t); }
+  }
   async function translateText(text, from, to) {
     if (gKey) {
-      const r = await fetch("https://translation.googleapis.com/language/translate/v2?key=" + encodeURIComponent(gKey), {
+      const r = await fetchT("https://translation.googleapis.com/language/translate/v2?key=" + encodeURIComponent(gKey), {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ q: text, source: from, target: to, format: "text" }),
       });
@@ -208,7 +213,7 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
     const pair = { ja: "ja", "zh-CN": "zh-CN" };
     const res = [];
     for (const c of chunks(text, 450)) {
-      const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(c)}&langpair=${pair[from]}|${pair[to]}`);
+      const r = await fetchT(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(c)}&langpair=${pair[from]}|${pair[to]}`);
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.responseData || j.responseStatus >= 400) throw new Error(j.responseDetails || "免费翻译暂时不可用（可能超出今日额度）");
       res.push(j.responseData.translatedText);
@@ -354,13 +359,30 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
   /* ---------------- 中文 → 日语 with furigana (kuromoji, runs in the browser) ---------------- */
   const KANJI = /[㐀-鿿豈-﫿々〆ヶ]/;
   const k2h = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
-  let tokenizerP = null;
-  function getTokenizer() {
-    if (!tokenizerP) tokenizerP = new Promise((res, rej) => {
-      if (!window.kuromoji) return rej(new Error("读音词典没有加载（需要联网）"));
-      kuromoji.builder({ dicPath: "https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/" }).build((err, t) => err ? rej(err) : res(t));
-    }).catch((e) => { tokenizerP = null; throw e; });
-    return tokenizerP;
+  // The reading dictionary (~12 MB) is downloaded and built in a background worker so the page never freezes.
+  const KURO = "https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/";
+  const WORKER_SRC = `importScripts("${KURO}build/kuromoji.js");
+let tP = null;
+function get() { if (!tP) tP = new Promise((res, rej) => kuromoji.builder({ dicPath: "${KURO}dict/" }).build((e, t) => e ? rej(e) : res(t))); return tP; }
+onmessage = async (e) => {
+  const { id, text } = e.data;
+  try { const t = await get(); postMessage({ id, tokens: text == null ? null : t.tokenize(text).map((x) => [x.surface_form, x.reading || ""]) }); }
+  catch (err) { tP = null; postMessage({ id, error: String((err && err.message) || err) }); }
+};`;
+  let worker = null, reqId = 0; const pending = new Map();
+  function tokenize(text, timeoutMs) {
+    if (!worker) {
+      try { worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" }))); }
+      catch { return Promise.reject(new Error("浏览器不支持后台词典")); }
+      worker.onmessage = (e) => { const p = pending.get(e.data.id); if (!p) return; pending.delete(e.data.id); clearTimeout(p.t); e.data.error ? p.rej(new Error(e.data.error)) : p.res(e.data.tokens); };
+      worker.onerror = () => { for (const p of pending.values()) { clearTimeout(p.t); p.rej(new Error("读音词典加载失败")); } pending.clear(); worker.terminate(); worker = null; };
+    }
+    return new Promise((res, rej) => {
+      const id = ++reqId;
+      const t = setTimeout(() => { pending.delete(id); rej(new Error("读音词典加载超时")); }, timeoutMs);
+      pending.set(id, { res, rej, t });
+      worker.postMessage({ id, text });
+    });
   }
   function segs(surface, reading) {
     if (!KANJI.test(surface) || !reading || reading === "*") return [[surface, null]];
@@ -385,19 +407,24 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
     const src = $("zhInput").value.trim(); if (!src || busy) return;
     busy = true; $("zhBtn").disabled = true;
     const out = $("jpOut"); out.className = "placeholder"; out.textContent = "翻译中…";
-    getTokenizer().catch(() => {});  // start loading the dictionary in parallel
+    tokenize(null, 90000).catch(() => {});  // warm the dictionary in the background meanwhile
     try {
       const ja = await translateText(src, "zh-CN", "ja");
-      out.textContent = "正在标注读音…（第一次需要下载约 12 MB 词典）";
-      let tok = null; try { tok = await getTokenizer(); } catch {}
-      jpSegs = [];
-      ja.split(/\n+/).forEach((para, i) => {
-        if (i) jpSegs.push(["\n", null]);
-        if (tok) for (const t of tok.tokenize(para)) jpSegs.push(...segs(t.surface_form, t.reading));
-        else jpSegs.push([para, null]);
-      });
+      const paras = ja.split(/\n+/);
+      // show the plain translation right away
+      jpSegs = []; paras.forEach((para, i) => { if (i) jpSegs.push(["\n", null]); jpSegs.push([para, null]); });
       renderJp();
-      if (!tok) out.prepend(Object.assign(document.createElement("div"), { className: "small", textContent: "读音词典加载失败，暂时只显示译文。请检查网络后再试。" }));
+      const note = Object.assign(document.createElement("div"), { className: "small", textContent: "正在标注读音…（第一次要下载约 12 MB 词典，之后就快了）" });
+      out.prepend(note);
+      busy = false; $("zhBtn").disabled = false;
+      try {
+        const segsOut = [];
+        for (let i = 0; i < paras.length; i++) {
+          if (i) segsOut.push(["\n", null]);
+          for (const [sf, rd] of await tokenize(paras[i], 90000)) segsOut.push(...segs(sf, rd));
+        }
+        if (plainJp() === segsOut.map(([t]) => t).join("")) { jpSegs = segsOut; renderJp(); }
+      } catch (e) { note.textContent = e.message + "，暂时只显示译文。网络好一点时再点一次翻译。"; }
     } catch (e) { out.className = "err"; out.textContent = "翻译失败：" + e.message; jpSegs = []; }
     busy = false; $("zhBtn").disabled = false;
   }
