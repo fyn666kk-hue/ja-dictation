@@ -96,7 +96,7 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
   <header>
     <div>
       <h1>日本語<span class="dot">·</span>听写</h1>
-      <p class="sub">独立版：不需要 Claude，用 Chrome / Edge / Safari 打开就能用。<span class="small"> · 版本 11-30（每段最多 350 字）</span></p>
+      <p class="sub">独立版：不需要 Claude，用 Chrome / Edge / Safari 打开就能用。<span class="small"> · 版本 11-30b</span></p>
     </div>
     <label class="btn" for="trToggle"><input type="checkbox" id="trToggle"> 同时翻译成中文</label>
   </header>
@@ -290,23 +290,7 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
   const liveJa = document.createElement("div"); liveJa.className = "ja";
   liveEl.append(Object.assign(document.createElement("div"), { className: "ts", textContent: "●" }), liveJa);
 
-  // One paragraph = what is said until a pause, capped at MAXLEN characters.
-  // An over-long paragraph is cut at the last 。？！ before the cap (else 、/space, else at the cap).
-  const MAXLEN = 350;
-  function splitShort(buf) {
-    const out = [];
-    while (buf.length > MAXLEN) {
-      const head = buf.slice(0, MAXLEN);
-      let cut = Math.max(...["。", "？", "！", "?", "!"].map((c) => head.lastIndexOf(c)));
-      if (cut < MAXLEN / 3) cut = Math.max(...["、", "，", ",", " ", "　"].map((c) => head.lastIndexOf(c)));
-      cut = cut >= MAXLEN / 3 ? cut + 1 : MAXLEN;
-      out.push(buf.slice(0, cut)); buf = buf.slice(cut);
-    }
-    if (buf.trim()) out.push(buf);
-    return out.filter((x) => x.trim());
-  }
-  function addLine(text) { splitShort(text.trim()).forEach(addOne); }
-  function addOne(text) {
+  function addLine(text) {
     text = text.trim(); if (!text) return;
     if (!hasLines) { log.textContent = ""; hasLines = true; }
     const l = { ts: hms(Date.now()), ja: text, zh: "" };
@@ -327,7 +311,7 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
   }
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null, want = false, running = false, forcing = false;
+  let rec = null, want = false, running = false;
   function setUI() {
     micBtn.classList.toggle("live", want);
     micBtn.setAttribute("aria-label", want ? "停止" : "开始听日语");
@@ -345,12 +329,9 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
       let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
-        if (r.isFinal) { liveEl.remove(); addLine(r[0].transcript); forcing = false; } else interim += r[0].transcript;
+        if (r.isFinal) { liveEl.remove(); addLine(r[0].transcript); } else interim += r[0].transcript;
       }
       showLive(interim);
-      // The browser only settles text at a pause. If someone talks on past MAXLEN characters,
-      // end the current piece so it gets written down (and translated).
-      if (interim.length > MAXLEN && !forcing) { forcing = true; try { rec.stop(); } catch {} }
     };
     rec.onerror = (e) => {
       if (e.error === "no-speech" || e.error === "aborted") return;
@@ -360,7 +341,7 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
       stateText.textContent = msg;
     };
     rec.onend = () => {
-      running = false; forcing = false; liveEl.remove();
+      running = false; liveEl.remove();
       if (want) { try { rec.start(); return; } catch {} }   // browsers stop after a pause; keep listening
       want = false; endSession(); micBtn.classList.remove("live");
       if (!/权限|不允许|找不到|出错|联网/.test(stateText.textContent)) stateText.textContent = "已停止，点击继续";
