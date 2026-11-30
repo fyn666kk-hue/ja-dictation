@@ -290,20 +290,17 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
   const liveJa = document.createElement("div"); liveJa.className = "ja";
   liveEl.append(Object.assign(document.createElement("div"), { className: "ts", textContent: "●" }), liveJa);
 
-  // Cut text into short lines: at each 。？！, and anything longer than MAXLEN at the last 、/space before it.
-  const MAXLEN = 30;
+  // One paragraph = what is said until a pause, capped at MAXLEN characters.
+  // An over-long paragraph is cut at the last 。？！ before the cap (else 、/space, else at the cap).
+  const MAXLEN = 350;
   function splitShort(buf) {
     const out = [];
-    for (;;) {
-      const m = buf.match(/^[\s\S]*?[。？！?!]/);
-      if (m && m[0].length <= MAXLEN) { out.push(m[0]); buf = buf.slice(m[0].length); continue; }
-      if (buf.length > MAXLEN) {
-        const head = buf.slice(0, MAXLEN);
-        let cut = Math.max(head.lastIndexOf("、"), head.lastIndexOf("，"), head.lastIndexOf(","), head.lastIndexOf(" "), head.lastIndexOf("　"));
-        cut = cut >= 8 ? cut + 1 : MAXLEN;
-        out.push(buf.slice(0, cut)); buf = buf.slice(cut); continue;
-      }
-      break;
+    while (buf.length > MAXLEN) {
+      const head = buf.slice(0, MAXLEN);
+      let cut = Math.max(...["。", "？", "！", "?", "!"].map((c) => head.lastIndexOf(c)));
+      if (cut < MAXLEN / 3) cut = Math.max(...["、", "，", ",", " ", "　"].map((c) => head.lastIndexOf(c)));
+      cut = cut >= MAXLEN / 3 ? cut + 1 : MAXLEN;
+      out.push(buf.slice(0, cut)); buf = buf.slice(cut);
     }
     if (buf.trim()) out.push(buf);
     return out.filter((x) => x.trim());
@@ -351,9 +348,9 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
         if (r.isFinal) { liveEl.remove(); addLine(r[0].transcript); forcing = false; } else interim += r[0].transcript;
       }
       showLive(interim);
-      // The browser only settles text at a pause. If someone talks on without pausing,
-      // end the current piece so it gets written down (and translated) in short chunks.
-      if (interim.length > MAXLEN + 10 && !forcing) { forcing = true; try { rec.stop(); } catch {} }
+      // The browser only settles text at a pause. If someone talks on past MAXLEN characters,
+      // end the current piece so it gets written down (and translated).
+      if (interim.length > MAXLEN && !forcing) { forcing = true; try { rec.stop(); } catch {} }
     };
     rec.onerror = (e) => {
       if (e.error === "no-speech" || e.error === "aborted") return;
