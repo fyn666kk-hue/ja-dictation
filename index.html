@@ -290,7 +290,26 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
   const liveJa = document.createElement("div"); liveJa.className = "ja";
   liveEl.append(Object.assign(document.createElement("div"), { className: "ts", textContent: "●" }), liveJa);
 
-  function addLine(text) {
+  // Cut text into short lines: at each 。？！, and anything longer than MAXLEN at the last 、/space before it.
+  const MAXLEN = 30;
+  function splitShort(buf) {
+    const out = [];
+    for (;;) {
+      const m = buf.match(/^[\s\S]*?[。？！?!]/);
+      if (m && m[0].length <= MAXLEN) { out.push(m[0]); buf = buf.slice(m[0].length); continue; }
+      if (buf.length > MAXLEN) {
+        const head = buf.slice(0, MAXLEN);
+        let cut = Math.max(head.lastIndexOf("、"), head.lastIndexOf("，"), head.lastIndexOf(","), head.lastIndexOf(" "), head.lastIndexOf("　"));
+        cut = cut >= 8 ? cut + 1 : MAXLEN;
+        out.push(buf.slice(0, cut)); buf = buf.slice(cut); continue;
+      }
+      break;
+    }
+    if (buf.trim()) out.push(buf);
+    return out.filter((x) => x.trim());
+  }
+  function addLine(text) { splitShort(text.trim()).forEach(addOne); }
+  function addOne(text) {
     text = text.trim(); if (!text) return;
     if (!hasLines) { log.textContent = ""; hasLines = true; }
     const l = { ts: hms(Date.now()), ja: text, zh: "" };
@@ -311,7 +330,7 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
   }
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null, want = false, running = false;
+  let rec = null, want = false, running = false, forcing = false;
   function setUI() {
     micBtn.classList.toggle("live", want);
     micBtn.setAttribute("aria-label", want ? "停止" : "开始听日语");
@@ -329,9 +348,12 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
       let interim = "";
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
-        if (r.isFinal) { liveEl.remove(); addLine(r[0].transcript); } else interim += r[0].transcript;
+        if (r.isFinal) { liveEl.remove(); addLine(r[0].transcript); forcing = false; } else interim += r[0].transcript;
       }
       showLive(interim);
+      // The browser only settles text at a pause. If someone talks on without pausing,
+      // end the current piece so it gets written down (and translated) in short chunks.
+      if (interim.length > MAXLEN + 10 && !forcing) { forcing = true; try { rec.stop(); } catch {} }
     };
     rec.onerror = (e) => {
       if (e.error === "no-speech" || e.error === "aborted") return;
@@ -341,7 +363,7 @@ details.settings > summary { cursor: pointer; color: var(--muted); font-size: 13
       stateText.textContent = msg;
     };
     rec.onend = () => {
-      running = false; liveEl.remove();
+      running = false; forcing = false; liveEl.remove();
       if (want) { try { rec.start(); return; } catch {} }   // browsers stop after a pause; keep listening
       want = false; endSession(); micBtn.classList.remove("live");
       if (!/权限|不允许|找不到|出错|联网/.test(stateText.textContent)) stateText.textContent = "已停止，点击继续";
